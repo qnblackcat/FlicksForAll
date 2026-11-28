@@ -76,6 +76,22 @@
 
         {
             cell = PSGroupCell;
+            label = "↔️ Symbol Position";
+            footerText = "Places the flick symbols at the left, center or right of each key.";
+        },
+        {
+            cell = PSSegmentCell;
+            default = "center";
+            defaults = "org.wuffs.flickplus";
+            key = symbolPosition;
+            validValues = ("left", "center", "right");
+            validTitles = ("Left", "Center", "Right");
+            shortTitles = ("Left", "Center", "Right");
+            PostNotification = "org.wuffs.flickplus/ReloadPrefs";
+        },
+
+        {
+            cell = PSGroupCell;
             label = "🎨 Symbol Colours";
             footerText = "Sets the colour of the symbols that appear on the top of the keys.";
         },

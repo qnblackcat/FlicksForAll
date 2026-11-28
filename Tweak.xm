@@ -27,6 +27,7 @@ static bool hapticFeedbackEnabled = YES;
 static NSInteger hapticStyle = -1;
 static bool hapticCancelEnabled = NO;
 static double symbolFontScale = 0.7;
+static NSInteger symbolPosition = 0;
 static double flickBias = 1.0;
 
 static id prefValue(NSString *key) {
@@ -291,6 +292,18 @@ static NSString *currencyFix(NSString *str) {
 	return str;
 }
 
+static BOOL isArabicLetterKey(UIKBTree *key) {
+	NSString *label = key.displayString;
+	if (!label.length)
+		label = key.representedString;
+	for (NSUInteger i = 0; i < label.length; ++i) {
+		unichar character = [label characterAtIndex:i];
+		if ([[NSCharacterSet letterCharacterSet] characterIsMember:character])
+			return character >= 0x0600 && character <= 0x06ff;
+	}
+	return NO;
+}
+
 %hook UIKBTree
 - (void)setSelectedVariantIndex:(long long)index {
 	if (doingDragOnKey && self.selectedVariantIndex != index) {
@@ -502,6 +515,15 @@ static NSString *currencyFix(NSString *str) {
 
 // recolour the symbols
 %hook UIKBRenderFactoryiPhone
+- (void)_customizeSymbolStyle:(UIKBTextStyle *)style forKey:(UIKBTree *)key contents:(id)contents {
+	%orig;
+	if (key.displayTypeHint != 10 && (key.displayType == 0 || key.displayType == 8) && isArabicLetterKey(key)) {
+		CGPoint offset = style.textOffset;
+		offset.y += (CGRectGetHeight(key.frame) > 0 ? CGRectGetHeight(key.frame) : 44.0) * 0.15;
+		style.textOffset = offset;
+	}
+}
+
 - (UIKBRenderTraits *)_traitsForKey:(UIKBTree *)key onKeyplane:(UIKBTree *)plane {
 	UIKBRenderTraits *traits = %orig;
 
@@ -513,6 +535,11 @@ static NSString *currencyFix(NSString *str) {
 			style.textColor = which;
 			style.textOpacity = 1.0;
 			style.fontSize *= symbolFontScale;
+			if (symbolPosition != 0 && key.displayTypeHint == 10) {
+				CGPoint offset = style.textOffset;
+				offset.x += symbolPosition * CGRectGetWidth(key.frame) * 0.28;
+				style.textOffset = offset;
+			}
 			// the renderer draws nothing if fontSize ends up below minFontSize
 			style.minFontSize = MIN(style.minFontSize, style.fontSize);
 		}
@@ -687,6 +714,8 @@ static void syncPreferences() {
 	hapticStyle = resolveHapticStyle(prefValue(@"hapticStrength"));
 	hapticCancelEnabled = [prefValue(@"hapticCancelFeedback") boolValue];
 	symbolFontScale = resolveSymbolScale(prefValue(@"symbolSize"));
+	NSString *position = prefValue(@"symbolPosition");
+	symbolPosition = [position isEqualToString:@"left"] ? -1 : [position isEqualToString:@"right"] ? 1 : 0;
 	flickBias = resolveFlickBias(prefValue(@"flickRadius"));
 	@synchronized (kbPropCache) {
 		[kbPropCache removeAllObjects];
@@ -709,7 +738,8 @@ static void syncPreferences() {
 		@"hapticFeedback": @YES,
 		@"hapticStrength": @"selection",
 		@"hapticCancelFeedback": @NO,
-		@"symbolSize": @"medium"
+		@"symbolSize": @"medium",
+		@"symbolPosition": @"center"
 	};
 	syncPreferences();
 	int token;

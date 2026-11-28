@@ -1,11 +1,17 @@
 #import "NFPPrefs.h"
+#if __has_include(<roothide.h>)
 #include <roothide.h>
+#define FFA_PREFS_PATH(path) jbroot(path)
+#else
+#include <rootless.h>
+#define FFA_PREFS_PATH(path) ROOT_PATH_NS(path)
+#endif
 #include <notify.h>
 
 @implementation NFPPrefs
 
 + (NSString *)path {
-	return jbroot(@"/var/mobile/Library/Preferences/org.wuffs.flickplus.plist");
+	return FFA_PREFS_PATH(@"/var/mobile/Library/Preferences/org.wuffs.flickplus.plist");
 }
 
 + (NSDictionary *)load {
