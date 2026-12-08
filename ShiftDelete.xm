@@ -14,8 +14,11 @@
 @end
 
 @interface TIKeyboardInput : NSObject
-@property (nonatomic, copy) NSString *string;
 @property (getter=isBackspace, nonatomic) BOOL backspace;
+@end
+
+@interface UIKeyboardTaskExecutionContext : NSObject
+- (void)returnExecutionToParent;
 @end
 
 @interface TIDocumentState : NSObject
@@ -251,12 +254,9 @@ static void SDCancelSwipeSelection(void) {
 		return;
 	}
 	SDDeleteBackwardWord();
-
-	// turn the backspace into a no-op but still call through so the
-	// execution context returns to its parent
-	input.string = nil;
-	input.backspace = NO;
-	%orig;
+	// drop the backspace instead of passing a nil-string input to %orig: kbd
+	// records it in the typing session and aborts when the session ends
+	[context returnExecutionToParent];
 	[self stopAutoDelete];
 }
 %end
