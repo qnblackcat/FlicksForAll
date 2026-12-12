@@ -667,7 +667,10 @@ static double resolveSymbolScale(NSString *name) {
 
 static NSInteger resolveHapticStyle(NSString *name) {
 	if ([name isEqualToString:@"soft"]) {
-		return UIImpactFeedbackStyleSoft;
+		// Soft only exists on iOS 13+, fall back to light on iOS 12
+		if (@available(iOS 13.0, *))
+			return UIImpactFeedbackStyleSoft;
+		return UIImpactFeedbackStyleLight;
 	} else if ([name isEqualToString:@"light"]) {
 		return UIImpactFeedbackStyleLight;
 	} else if ([name isEqualToString:@"medium"]) {

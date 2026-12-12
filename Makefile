@@ -1,4 +1,4 @@
-TARGET=iphone:clang:16.5:15.0
+TARGET=iphone:clang:16.5:12.0
 INSTALL_TARGET_PROCESSES = SpringBoard druid Preferences
 ARCHS = arm64 arm64e
 FINALPACKAGE = 1

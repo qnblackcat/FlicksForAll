@@ -7,7 +7,6 @@
 #import "../h/UIKeyboardCache.h"
 #import "../NFPPrefs.h"
 #include <objc/runtime.h>
-#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 @implementation NFPRootListController
 
@@ -114,7 +113,7 @@
 }
 
 - (void)importPresetTapped:(PSSpecifier *)specifier {
-	UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypePropertyList] asCopy:YES];
+	UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[@"com.apple.property-list"] inMode:UIDocumentPickerModeImport];
 	picker.delegate = self;
 	[self presentViewController:picker animated:YES completion:nil];
 }
