@@ -181,7 +181,52 @@ static bool movementRulesOutFlick(UIKBTree *key, CGPoint delta) {
 }
 %end
 
+// iOS 27 builds its keyboards ("Dynamic-QWERTY-Small") without key sets
+static bool isDynamicKeyplane(UIKBTree *keyplane) {
+	UIKBTree *keylayout = keyplane.subtrees.firstObject;
+	return keylayout.type == 3 && [keylayout keySet] == nil;
+}
+
+static void collectCharacterKeys(UIKBTree *tree, NSMutableArray<UIKBTree *> *keys) {
+	if (tree.type == 8) {
+		// leaves out Shift, Delete and the padding at either end of a row
+		if (tree.displayType == 0 || tree.displayType == 8)
+			[keys addObject:tree];
+		return;
+	}
+	for (UIKBTree *subtree in tree.subtrees)
+		collectCharacterKeys(subtree, keys);
+}
+
+// the rows of keys in a keylayout, top to bottom
+static NSArray<NSArray<UIKBTree *> *> *keyRowsOfKeylayout(UIKBTree *keylayout) {
+	NSMutableArray *rows = [NSMutableArray array];
+	UIKBTree *keySet = [keylayout keySet];
+	if (keySet != nil) {
+		for (UIKBTree *list in keySet.subtrees)
+			[rows addObject:list.subtrees ?: @[]];
+		return rows;
+	}
+
+	// iOS 27: the first subtree is the default arrangement, the others only
+	// swap the space row for URL, email etc.
+	UIKBTree *arrangement = keylayout.subtrees.firstObject;
+	for (UIKBTree *list in arrangement.subtrees) {
+		if (![list.name containsString:@"_Keylist.Row"])
+			continue;
+		NSMutableArray *keys = [NSMutableArray array];
+		collectCharacterKeys(list, keys);
+		[rows addObject:keys];
+	}
+	return rows;
+}
+
 @implementation UIKBTree (FlickPlus)
+// for the prefs bundle
+- (NSArray<NSArray<UIKBTree *> *> *)nfpKeyRows {
+	return keyRowsOfKeylayout(self);
+}
+
 - (NSDictionary *)nfpGenerateKeylayoutConfigBasedOffKeylayout:(UIKBTree *)subLayout inKeyplane:(UIKBTree *)keyplane rewriteCapitalToSmall:(BOOL)capsToSmall {
 	// context: keylayout (NOT keyplane!)
 	if (subLayout == nil) {
@@ -192,28 +237,26 @@ static bool movementRulesOutFlick(UIKBTree *key, CGPoint delta) {
 	// mostly same as pre-0.0.6 versions of the tweak
 	NSMutableDictionary *result = [NSMutableDictionary dictionary];
 
-	UIKBTree *thisKeyset = self.keySet, *subKeyset = subLayout.keySet;
+	NSArray<NSArray<UIKBTree *> *> *thisRows = keyRowsOfKeylayout(self), *subRows = keyRowsOfKeylayout(subLayout);
+	if (thisRows.count < 3 || subRows.count < 3)
+		return [NSDictionary dictionary];
 
-	UIKBTree *thisTopRow = thisKeyset.subtrees[0];
-	UIKBTree *thisMiddleRow = thisKeyset.subtrees[1];
-	UIKBTree *thisBottomRow = thisKeyset.subtrees[2];
-	UIKBTree *subTopRow = subKeyset.subtrees[0];
-	UIKBTree *subMiddleRow = subKeyset.subtrees[1];
-	UIKBTree *subBottomRow = subKeyset.subtrees[2];
+	NSArray<UIKBTree *> *thisTopRow = thisRows[0], *thisMiddleRow = thisRows[1], *thisBottomRow = thisRows[2];
+	NSArray<UIKBTree *> *subTopRow = subRows[0], *subMiddleRow = subRows[1], *subBottomRow = subRows[2];
 
 	// top row is mapped as-is
-	int count = MIN(thisTopRow.subtrees.count, subTopRow.subtrees.count);
+	int count = MIN(thisTopRow.count, subTopRow.count);
 	for (int i = 0; i < count; i++) {
-		UIKBTree *thisKey = thisTopRow.subtrees[i], *subKey = subTopRow.subtrees[i];
+		UIKBTree *thisKey = thisTopRow[i], *subKey = subTopRow[i];
 		NSString *cleanName = [thisKey.name stringByReplacingOccurrencesOfString:@"-Small-Display" withString:@""];
 		if (capsToSmall) cleanName = [cleanName stringByReplacingOccurrencesOfString:@"-Capital-Letter" withString:@"-Small-Letter"];
 		result[cleanName] = @[subKey.representedString, subKey.displayString];
 	}
 
 	// middle row is mapped as-is
-	count = MIN(thisMiddleRow.subtrees.count, subMiddleRow.subtrees.count);
+	count = MIN(thisMiddleRow.count, subMiddleRow.count);
 	for (int i = 0; i < count; i++) {
-		UIKBTree *thisKey = thisMiddleRow.subtrees[i], *subKey = subMiddleRow.subtrees[i];
+		UIKBTree *thisKey = thisMiddleRow[i], *subKey = subMiddleRow[i];
 		NSString *cleanName = [thisKey.name stringByReplacingOccurrencesOfString:@"-Small-Display" withString:@""];
 		if (capsToSmall) cleanName = [cleanName stringByReplacingOccurrencesOfString:@"-Capital-Letter" withString:@"-Small-Letter"];
 		result[cleanName] = @[subKey.representedString, subKey.displayString];
@@ -221,25 +264,25 @@ static bool movementRulesOutFlick(UIKBTree *key, CGPoint delta) {
 
 	// bottom row requires a bit more work
 	NSMutableArray *bottomKeys = [NSMutableArray array];
-	if (thisMiddleRow.subtrees.count == (subMiddleRow.subtrees.count - 1)) {
+	if (thisMiddleRow.count == (subMiddleRow.count - 1)) {
 		// carry the last key over if it's been left behind
-		UIKBTree *subKey = subMiddleRow.subtrees.lastObject;
+		UIKBTree *subKey = subMiddleRow.lastObject;
 		[bottomKeys addObject:@[subKey.representedString, subKey.displayString]];
 	}
 
-	for (UIKBTree *subKey in subBottomRow.subtrees) {
+	for (UIKBTree *subKey in subBottomRow) {
 		[bottomKeys addObject:@[subKey.representedString, subKey.displayString]];
 	}
 
 	// add the ellipsis because it's cool
-	if ([keyplane.name containsString:@"-Letters"] && bottomKeys.count < thisBottomRow.subtrees.count) {
+	if ([keyplane.name containsString:@"-Letters"] && bottomKeys.count < thisBottomRow.count) {
 		[bottomKeys insertObject:@[@"…", @"…"] atIndex:2];
 	}
 
 	// now shove all those in
-	count = MIN(thisBottomRow.subtrees.count, bottomKeys.count);
+	count = MIN(thisBottomRow.count, bottomKeys.count);
 	for (int i = 0; i < count; i++) {
-		UIKBTree *thisKey = thisBottomRow.subtrees[i];
+		UIKBTree *thisKey = thisBottomRow[i];
 		NSString *cleanName = [thisKey.name stringByReplacingOccurrencesOfString:@"-Small-Display" withString:@""];
 		if (capsToSmall) cleanName = [cleanName stringByReplacingOccurrencesOfString:@"-Capital-Letter" withString:@"-Small-Letter"];
 		if (![thisKey.representedString isEqualToString:bottomKeys[i][0]])
@@ -291,6 +334,153 @@ static NSString *currencyFix(NSString *str) {
 	return str;
 }
 
+// Default flicks for iOS 27 keyplanes. There cachedGestureLayout is never set,
+// so they're made while the whole keyboard is at hand. Not in kbPropCache, as
+// that's emptied when prefs change but keyboards aren't always loaded again.
+static NSMutableDictionary<NSString *, NSDictionary *> *dynamicDefaults;
+
+static NSDictionary *dynamicDefaultGet(NSString *key) {
+	@synchronized (dynamicDefaults) {
+		return dynamicDefaults[key];
+	}
+}
+
+static void dynamicDefaultSet(NSString *key, NSDictionary *config) {
+	@synchronized (dynamicDefaults) {
+		dynamicDefaults[key] = config;
+	}
+}
+
+// iOS 27 shares property dictionaries, and whole number pages, between keyboards,
+// so what we store in them has to be put back whenever a keyboard is shown.
+// Copying the keyplanes instead breaks their bottom row.
+// {keyboard name: {keyplane name: {property: value}}}
+static NSMutableDictionary<NSString *, NSDictionary *> *dynamicTags;
+
+static void tagKeyplane(UIKBTree *keyplane, NSDictionary<NSString *, NSString *> *tags) {
+	for (NSString *property in tags)
+		[keyplane setObject:tags[property] forProperty:property];
+}
+
+// keyplanes refer to each other as "first-alternate" for "..._First-Alternate"
+static UIKBTree *keyplaneNamed(UIKBTree *keyboard, NSString *name) {
+	if (name == nil)
+		return nil;
+	for (UIKBTree *keyplane in keyboard.subtrees) {
+		if ([[keyplane.name sliceAfterLastUnderscore] caseInsensitiveCompare:name] == NSOrderedSame)
+			return keyplane;
+	}
+	return nil;
+}
+
+static void applyFlickToKey(UIKBTree *key, NSDictionary *config, BOOL replaceCapitalBySmall) {
+	if (key.displayType == 0 || key.displayType == 8) {
+		NSString *checkName = [key.name stringByReplacingOccurrencesOfString:@"-Small-Display" withString:@""];
+		if (replaceCapitalBySmall)
+			checkName = [checkName stringByReplacingOccurrencesOfString:@"-Capital" withString:@"-Small"];
+
+		NSArray *cfgKey = config[checkName];
+		if (cfgKey == nil) {
+			if (key.displayTypeHint == 10) {
+				// clear existing gesture keys just in case
+				key.displayTypeHint = 0;
+			}
+		} else if (cfgKey.count == 2) {
+			// text key
+			key.displayTypeHint = 10;
+			NSString *rep = cfgKey[0], *disp = cfgKey[1];
+			if ([rep hasPrefix:@"¤"]) rep = currencyFix(rep);
+			if ([disp hasPrefix:@"¤"]) disp = currencyFix(disp);
+			key.secondaryRepresentedStrings = @[rep];
+			key.secondaryDisplayStrings = @[
+				(disp && disp.length) ? disp : rep
+			];
+		} else if (cfgKey.count == 4) {
+			// dual key
+			key.displayTypeHint = 10;
+			NSString *repA = cfgKey[0], *dispA = cfgKey[1];
+			NSString *repB = cfgKey[2], *dispB = cfgKey[3];
+			if ([repA hasPrefix:@"¤"]) repA = currencyFix(repA);
+			if ([repB hasPrefix:@"¤"]) repB = currencyFix(repB);
+			if ([dispA hasPrefix:@"¤"]) dispA = currencyFix(dispA);
+			if ([dispB hasPrefix:@"¤"]) dispB = currencyFix(dispB);
+			key.secondaryRepresentedStrings = @[repA, repB];
+			key.secondaryDisplayStrings = @[
+				(dispA && dispA.length) ? dispA : repA,
+				(dispB && dispB.length) ? dispB : repB
+			];
+		}
+	}
+}
+
+static void applyFlicksToKeyplane(UIKBTree *keyplane) {
+	// it's Keyboard Fun Time!
+	// we are in a keyplane, we need to know what keyboard we are
+
+	// two cases:
+	//    altflag is capsAreSeparate
+	//    true  -> two planes, one Capital, one Small
+	//    false -> one Small plane, used for both
+	//    in which case we need to do special work on Capital plane
+	BOOL replaceCapitalBySmall = NO;
+
+	NSString *kbName = [keyplane stringForProperty:@"fp-kb-name"];
+	if (kbName == nil)
+		return;
+
+	if ([keyplane.name hasSuffix:@"Capital-Letters"]) {
+		// we might need to fallback
+		NSString *propName = [keyplane stringForProperty:@"fp-kb-altflag"];
+		id flag = kbFetchProp(propName);
+		if (![flag boolValue]) {
+			// user is not using separate caps
+			// so, use the Small plane, and pretend every key is Small
+			kbName = [keyplane stringForProperty:@"fp-kb-altname"];
+			replaceCapitalBySmall = YES;
+			if (flag == nil)
+				kbCacheSet(propName, @NO);
+		}
+	}
+
+	NSDictionary *config = kbFetchProp(kbName);
+	NSString *dynamicDefaultKey = [keyplane stringForProperty:@"fp-kb-default"];
+	if (config == nil && dynamicDefaultKey != nil) {
+		// made in keyboardForName:, under this plane's own (Capital) key names
+		config = dynamicDefaultGet(dynamicDefaultKey);
+		replaceCapitalBySmall = NO;
+	} else if (config == nil) {
+		// variants sharing a config (e.g. QWERTY and QWERTY-AlphaWithURL) can have
+		// different gesture planes, so cache each keyplane's default on its own
+		NSString *defaultKey = [@"default:" stringByAppendingString:keyplane.name];
+		config = kbCacheGet(defaultKey);
+		if (config == nil) {
+			NSLog(@"Can't find config %@!! Using a default...", kbName);
+			UIKBTree *keylayout = keyplane.subtrees[0];
+			UIKBTree *subKeylayout = keylayout.cachedGestureLayout;
+			config = [keylayout nfpGenerateKeylayoutConfigBasedOffKeylayout:subKeylayout inKeyplane:keyplane rewriteCapitalToSmall:replaceCapitalBySmall];
+			// we store this in the propcache but not to preferences
+			kbCacheSet(defaultKey, config);
+		}
+	}
+
+	if (isDynamicKeyplane(keyplane)) {
+		for (UIKBTree *key in [keyplane keys])
+			applyFlickToKey(key, config, replaceCapitalBySmall);
+		return;
+	}
+
+	for (UIKBTree *keylayout in keyplane.subtrees) {
+		if (keylayout.type != 3)
+			continue;
+
+		UIKBTree *keySet = [keylayout keySet];
+		for (UIKBTree *list in keySet.subtrees) {
+			for (UIKBTree *key in list.subtrees)
+				applyFlickToKey(key, config, replaceCapitalBySmall);
+		}
+	}
+}
+
 %hook UIKBTree
 - (void)setSelectedVariantIndex:(long long)index {
 	if (doingDragOnKey && self.selectedVariantIndex != index) {
@@ -315,99 +505,37 @@ static NSString *currencyFix(NSString *str) {
 }
 
 - (void)updateFlickKeycapOnKeys {
-	// it's Keyboard Fun Time!
-	// we are in a keyplane, we need to know what keyboard we are
-
-	// two cases:
-	//    altflag is capsAreSeparate
-	//    true  -> two planes, one Capital, one Small
-	//    false -> one Small plane, used for both
-	//    in which case we need to do special work on Capital plane
-	BOOL replaceCapitalBySmall = NO;
-
-	NSString *kbName = [self stringForProperty:@"fp-kb-name"];
-	if (kbName == nil)
-		return;
-
-	if ([self.name hasSuffix:@"Capital-Letters"]) {
-		// we might need to fallback
-		NSString *propName = [self stringForProperty:@"fp-kb-altflag"];
-		id flag = kbFetchProp(propName);
-		if (![flag boolValue]) {
-			// user is not using separate caps
-			// so, use the Small plane, and pretend every key is Small
-			kbName = [self stringForProperty:@"fp-kb-altname"];
-			replaceCapitalBySmall = YES;
-			if (flag == nil)
-				kbCacheSet(propName, @NO);
-		}
-	}
-
-	NSDictionary *config = kbFetchProp(kbName);
-	if (config == nil) {
-		// variants sharing a config (e.g. QWERTY and QWERTY-AlphaWithURL) can have
-		// different gesture planes, so cache each keyplane's default on its own
-		NSString *defaultKey = [@"default:" stringByAppendingString:self.name];
-		config = kbCacheGet(defaultKey);
-		if (config == nil) {
-			NSLog(@"Can't find config %@!! Using a default...", kbName);
-			UIKBTree *keylayout = self.subtrees[0];
-			UIKBTree *subKeylayout = keylayout.cachedGestureLayout;
-			config = [keylayout nfpGenerateKeylayoutConfigBasedOffKeylayout:subKeylayout inKeyplane:self rewriteCapitalToSmall:replaceCapitalBySmall];
-			// we store this in the propcache but not to preferences
-			kbCacheSet(defaultKey, config);
-		}
-	}
-
-	for (UIKBTree *keylayout in self.subtrees) {
-		if (keylayout.type != 3)
-			continue;
-
-		UIKBTree *keySet = [keylayout keySet];
-
-		for (UIKBTree *list in keySet.subtrees) {
-			for (UIKBTree *key in list.subtrees) {
-				if (key.displayType == 0 || key.displayType == 8) {
-					NSString *checkName = [key.name stringByReplacingOccurrencesOfString:@"-Small-Display" withString:@""];
-					if (replaceCapitalBySmall)
-						checkName = [checkName stringByReplacingOccurrencesOfString:@"-Capital" withString:@"-Small"];
-
-					NSArray *cfgKey = config[checkName];
-					if (cfgKey == nil) {
-						if (key.displayTypeHint == 10) {
-							// clear existing gesture keys just in case
-							key.displayTypeHint = 0;
-						}
-					} else if (cfgKey.count == 2) {
-						// text key
-						key.displayTypeHint = 10;
-						NSString *rep = cfgKey[0], *disp = cfgKey[1];
-						if ([rep hasPrefix:@"¤"]) rep = currencyFix(rep);
-						if ([disp hasPrefix:@"¤"]) disp = currencyFix(disp);
-						key.secondaryRepresentedStrings = @[rep];
-						key.secondaryDisplayStrings = @[
-							(disp && disp.length) ? disp : rep
-						];
-					} else if (cfgKey.count == 4) {
-						// dual key
-						key.displayTypeHint = 10;
-						NSString *repA = cfgKey[0], *dispA = cfgKey[1];
-						NSString *repB = cfgKey[2], *dispB = cfgKey[3];
-						if ([repA hasPrefix:@"¤"]) repA = currencyFix(repA);
-						if ([repB hasPrefix:@"¤"]) repB = currencyFix(repB);
-						if ([dispA hasPrefix:@"¤"]) dispA = currencyFix(dispA);
-						if ([dispB hasPrefix:@"¤"]) dispB = currencyFix(dispB);
-						key.secondaryRepresentedStrings = @[repA, repB];
-						key.secondaryDisplayStrings = @[
-							(dispA && dispA.length) ? dispA : repA,
-							(dispB && dispB.length) ? dispB : repB
-						];
-					}
-				}
-			}
-		}
-	}
+	applyFlicksToKeyplane(self);
 }
+%end
+
+// iOS 27 calls this one instead of updateFlickKeycapOnKeys
+%group DynamicKeyboards
+%hook UIKBTree
+- (void)updateFlickKeycapOnKeysWithLayoutInfo:(id)layoutInfo {
+	%orig;
+	if (isDynamicKeyplane(self))
+		applyFlicksToKeyplane(self);
+}
+%end
+
+%hook UIKeyboardLayoutStar
+// runs after the keyboard is set, and calls the above
+- (void)setKeyplaneName:(NSString *)name {
+	UIKBTree *keyboard = MSHookIvar<UIKBTree *>(self, "_keyboard");
+	NSDictionary *keyboardTags = nil;
+	if (keyboard.name != nil) {
+		@synchronized (dynamicTags) {
+			keyboardTags = dynamicTags[keyboard.name];
+		}
+	}
+	if (keyboardTags != nil) {
+		for (UIKBTree *keyplane in keyboard.subtrees)
+			tagKeyplane(keyplane, keyboardTags[keyplane.name]);
+	}
+	%orig;
+}
+%end
 %end
 
 %hook TUIKBGraphSerialization
@@ -416,6 +544,19 @@ static NSString *currencyFix(NSString *str) {
 	UIKBTree *tree = %orig;
 
 	NSString *cleanName = name;
+
+	// iOS 27: Dynamic-{layout}-{Small,Large}, make it {layout} so that configs
+	// saved on older versions still apply
+	bool isDynamic = [cleanName hasPrefix:@"Dynamic-"];
+	if (isDynamic) {
+		cleanName = [cleanName substringFromIndex:8];
+		for (NSString *suffix in @[@"-Small", @"-Large"]) {
+			if ([cleanName hasSuffix:suffix]) {
+				cleanName = [cleanName substringToIndex:(cleanName.length - suffix.length)];
+				break;
+			}
+		}
+	}
 
 	// for now, we exclude certain ones...
 	for (NSString *suffix in @[@"-URL", @"-NumberPad", @"-PhonePad", @"-NamePhonePad", @"-Email", @"-DecimalPad"]) {
@@ -452,26 +593,54 @@ static NSString *currencyFix(NSString *str) {
 			cleanName = [cleanName substringFromIndex:secondHyphen + 1];
 	}
 
+	NSMutableDictionary *keyboardTags = [NSMutableDictionary dictionary];
 	for (UIKBTree *keyplane in tree.subtrees) {
-		NSString *cleanPlaneName = [keyplane.name sliceAfterLastUnderscore];
+		NSString *cleanPlaneName = [keyplane.name keyplaneConfigNameForDynamic:isDynamic];
 		cleanPlaneName = [cleanPlaneName stringByReplacingOccurrencesOfString:@"-Small-Display" withString:@""];
 
+		NSMutableDictionary *tags = [NSMutableDictionary dictionary];
+		keyboardTags[keyplane.name] = tags;
+
 		NSString *mainName = [NSString stringWithFormat:@"kb-%@--%@--flicks", cleanName, cleanPlaneName];
-		[keyplane setObject:mainName forProperty:@"fp-kb-name"];
+		tags[@"fp-kb-name"] = mainName;
 		if ([cleanPlaneName isEqualToString:@"Capital-Letters"]) {
 			NSString *flagName = [NSString stringWithFormat:@"kb-%@-capsAreSeparate", cleanName];
-			[keyplane setObject:flagName forProperty:@"fp-kb-altflag"];
+			tags[@"fp-kb-altflag"] = flagName;
 			NSString *altName = [NSString stringWithFormat:@"kb-%@--Small-Letters--flicks", cleanName];
-			[keyplane setObject:altName forProperty:@"fp-kb-altname"];
+			tags[@"fp-kb-altname"] = altName;
 		}
 
 		// this is necessary so that cachedGestureLayout will be set
 		// which we need when calling nfpGenerateKeylayoutConfigBasedOffKeylayout
 		// to generate a default config
+		NSString *gesturePlaneName = nil;
 		if ([cleanPlaneName hasSuffix:@"Letters"])
-			[keyplane setObject:[keyplane alternateKeyplaneName] forProperty:@"gesture-keyplane"];
+			gesturePlaneName = [keyplane alternateKeyplaneName];
 		else if ([cleanPlaneName isEqualToString:@"Numbers-And-Punctuation"])
-			[keyplane setObject:[keyplane shiftAlternateKeyplaneName] forProperty:@"gesture-keyplane"];
+			gesturePlaneName = [keyplane shiftAlternateKeyplaneName];
+		else
+			continue;
+		tags[@"gesture-keyplane"] = gesturePlaneName;
+
+		if (isDynamic && isDynamicKeyplane(keyplane)) {
+			UIKBTree *gesturePlane = keyplaneNamed(tree, gesturePlaneName);
+			UIKBTree *keylayout = keyplane.subtrees.firstObject;
+			NSString *defaultKey = [NSString stringWithFormat:@"%@/%@", name, keyplane.name];
+			dynamicDefaultSet(defaultKey, [keylayout nfpGenerateKeylayoutConfigBasedOffKeylayout:gesturePlane.subtrees.firstObject inKeyplane:keyplane rewriteCapitalToSmall:NO]);
+			tags[@"fp-kb-default"] = defaultKey;
+		}
+	}
+
+	if (isDynamic) {
+		@synchronized (dynamicTags) {
+			dynamicTags[name] = keyboardTags;
+		}
+	}
+	// on iOS 27 this may be shared with the keyboard on screen, leave that one's
+	// tags alone. setKeyplaneName: puts ours in when it's our turn
+	for (UIKBTree *keyplane in tree.subtrees) {
+		if (!isDynamic || [keyplane stringForProperty:@"fp-kb-name"] == nil)
+			tagKeyplane(keyplane, keyboardTags[keyplane.name]);
 	}
 
 	return tree;
@@ -705,6 +874,8 @@ static void syncPreferences() {
 		return;
 
 	kbPropCache = [NSMutableDictionary dictionary];
+	dynamicDefaults = [NSMutableDictionary dictionary];
+	dynamicTags = [NSMutableDictionary dictionary];
 
 	preferenceDefaults = @{
 		@"lightSymbols": @"lgrey",
@@ -728,6 +899,9 @@ static void syncPreferences() {
 	if ([bundleID isEqualToString:@"com.apple.springboard"]) {
 		%init(SpringBoard);
 	}
+
+	if ([%c(UIKBTree) instancesRespondToSelector:@selector(updateFlickKeycapOnKeysWithLayoutInfo:)])
+		%init(DynamicKeyboards);
 
 	%init;
 }

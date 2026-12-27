@@ -29,6 +29,7 @@
 - (id)displayString;
 - (id)gestureKeyplaneName;
 - (id)keySet;
+- (NSArray *)keys;
 - (id)representedString;
 - (int)displayType;
 - (int)displayTypeHint;

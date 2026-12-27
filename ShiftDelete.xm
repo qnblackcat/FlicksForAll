@@ -31,6 +31,7 @@
 
 // iOS 18 moved most of UIKeyboardImpl's input handling in here
 @interface _UIKeyboardStateManager : NSObject
+- (BOOL)isShiftLocked;
 - (void)updateForChangedSelectionWithExecutionContext:(UIKeyboardTaskExecutionContext *)context;
 @end
 
@@ -71,6 +72,8 @@ static UIColor *shiftLockColor;
 static BOOL sdHidden = YES; // YES = not in delete-cut mode
 static UIColor *sdColor;
 static SDMode sdMode = SDModeNone;
+// iOS 18+: _UIKeyboardStateManager tells us about Shift lock
+static BOOL sdHasStateManager = NO;
 static NSHashTable<CALayer *> *sdLayers;
 
 // nil when the mode is switched off, so it never turns on
@@ -190,6 +193,33 @@ static void SDCancelSwipeSelection(void) {
 	}
 }
 
+// Deletes a word in place of this backspace. NO means it's not ours to handle,
+// call %orig
+static BOOL SDHandleBackspace(TIKeyboardInput *input, UIKeyboardTaskExecutionContext *context) {
+	if (sdHidden || ![input isBackspace])
+		return NO;
+	UIKeyboardImpl *impl = SDImpl();
+	UIResponder<UITextInput> *responder = [impl delegateAsResponder];
+	UITextRange *selection = [responder respondsToSelector:@selector(selectedTextRange)] ? responder.selectedTextRange : nil;
+	// no caret (or a real selection): let the normal delete run
+	if (!selection.isEmpty)
+		return NO;
+
+	bool deleteWord = [impl isShiftLocked]
+		? shiftLockEnabled
+		: ([impl callLayoutIsShiftKeyBeingHeld] || sdMode == SDModeKanaKey) && shiftHoldEnabled;
+	// the mode that's actually active is switched off
+	if (!deleteWord)
+		return NO;
+
+	NSString *deletedText = SDDeleteBackwardWord();
+	// drop the backspace instead of passing a nil-string input to %orig: kbd
+	// records it in the typing session and aborts when the session ends
+	SDFinishDelete(deletedText, context);
+	[impl stopAutoDelete];
+	return YES;
+}
+
 %group ShiftDelete
 
 %hook UITouch
@@ -260,32 +290,8 @@ static void SDCancelSwipeSelection(void) {
 }
 
 - (void)handleKeyboardInput:(TIKeyboardInput *)input executionContext:(UIKeyboardTaskExecutionContext *)context {
-	if (sdHidden || ![input isBackspace]) {
+	if (!SDHandleBackspace(input, context))
 		%orig;
-		return;
-	}
-	UIResponder<UITextInput> *responder = [self delegateAsResponder];
-	UITextRange *selection = [responder respondsToSelector:@selector(selectedTextRange)] ? responder.selectedTextRange : nil;
-	if (!selection.isEmpty) {
-		// no caret (or a real selection): let the normal delete run
-		%orig;
-		return;
-	}
-
-	bool shiftLocked = [self isShiftLocked];
-	bool deleteWord = shiftLocked
-		? shiftLockEnabled
-		: ([self callLayoutIsShiftKeyBeingHeld] || sdMode == SDModeKanaKey) && shiftHoldEnabled;
-	if (!deleteWord) {
-		// the mode that's actually active is switched off
-		%orig;
-		return;
-	}
-	NSString *deletedText = SDDeleteBackwardWord();
-	// drop the backspace instead of passing a nil-string input to %orig: kbd
-	// records it in the typing session and aborts when the session ends
-	SDFinishDelete(deletedText, context);
-	[self stopAutoDelete];
 }
 %end
 
@@ -311,7 +317,12 @@ static void SDCancelSwipeSelection(void) {
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
 	%orig;
-	if (touches.anyObject.startedFromShiftKeySD)
+	if (!touches.anyObject.startedFromShiftKeySD)
+		return;
+	// the double tap that locks Shift may have done so by now, keep that mode
+	if (sdHasStateManager && [SDImpl() isShiftLocked])
+		SDSetMode(NO, SDColorForMode(shiftLockEnabled, shiftLockColor), SDModeShiftLock);
+	else
 		SDSetMode(YES, nil, SDModeNone);
 }
 
@@ -321,6 +332,38 @@ static void SDCancelSwipeSelection(void) {
 }
 %end
 
+%end
+
+// iOS 18 moved these out of UIKeyboardImpl
+%group ShiftDeleteStateManager
+%hook _UIKeyboardStateManager
+- (void)handleKeyboardInput:(TIKeyboardInput *)input executionContext:(UIKeyboardTaskExecutionContext *)context {
+	if (!SDHandleBackspace(input, context))
+		%orig;
+}
+
+- (void)callLayoutSetShift:(BOOL)shift {
+	%orig;
+	if (shift && [self isShiftLocked])
+		SDSetMode(NO, SDColorForMode(shiftLockEnabled, shiftLockColor), SDModeShiftLock);
+}
+
+- (void)setShiftLocked:(BOOL)locked {
+	%orig;
+	if (!locked && sdMode == SDModeShiftLock)
+		SDSetMode(YES, nil, SDModeNone);
+}
+
+- (void)finishSetInputMode:(id)mode didChangeDirection:(BOOL)changed {
+	%orig;
+	SDSetMode(YES, nil, SDModeNone);
+}
+
+- (void)finishSetKeyboardInputMode:(id)mode previousInputMode:(id)previous didChangeDirection:(BOOL)changed {
+	%orig;
+	SDSetMode(YES, nil, SDModeNone);
+}
+%end
 %end
 
 void NFPShiftDeleteSync(NSDictionary *prefs) {
@@ -350,4 +393,8 @@ void NFPShiftDeleteInit(void) {
 	shiftHoldColor = [UIColor colorWithRed:1.0 green:0.0 blue:0.0 alpha:1.0];
 	shiftLockColor = [UIColor colorWithRed:1.0 green:149 / 255.0 blue:0.0 alpha:1.0];
 	%init(ShiftDelete);
+	if ([%c(_UIKeyboardStateManager) instancesRespondToSelector:@selector(callLayoutSetShift:)]) {
+		sdHasStateManager = YES;
+		%init(ShiftDeleteStateManager);
+	}
 }

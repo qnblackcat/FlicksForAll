@@ -140,27 +140,19 @@ static id wrapDictationTap(UIEvent *event, id tapAction) {
 	};
 }
 
-// Face ID iPhones only: the mic in the bottom right corner of the dock turns
-// into a hide keyboard button. Home button iPhones have no dock, so this
-// does nothing there
-%group DictationHidesKeyboard
-%hook UISystemKeyboardDockController
-// runs whenever iOS refreshes the dock, putting the mic icon back each time,
-// so turning the setting off restores the mic on its own
-- (void)updateDockItemsVisibility {
-	%orig;
-	if (!dictationHidesKeyboardEnabled || !class_getInstanceVariable([self class], "_dictationDockItem"))
+static void showHideKeyboardItem(UISystemKeyboardDockController *controller) {
+	if (!dictationHidesKeyboardEnabled || !class_getInstanceVariable([controller class], "_dictationDockItem"))
 		return;
 
 	// the right item is a different one while dictation is running or the
 	// dictation layout is up, leave those alone
-	UIKeyboardDockItem *item = MSHookIvar<UIKeyboardDockItem *>(self, "_dictationDockItem");
-	if (item == nil || self.dockView.rightDockItem != item)
+	UIKeyboardDockItem *item = MSHookIvar<UIKeyboardDockItem *>(controller, "_dictationDockItem");
+	if (item == nil || controller.dockView.rightDockItem != item)
 		return;
 
 	dictationAvailable = item.enabled;
-	if ([self respondsToSelector:@selector(configuredGlyphWithName:)] && [item respondsToSelector:@selector(setTitle:image:)]) {
-		UIImage *glyph = [self configuredGlyphWithName:HIDE_KEYBOARD_GLYPH];
+	if ([controller respondsToSelector:@selector(configuredGlyphWithName:)] && [item respondsToSelector:@selector(setTitle:image:)]) {
+		UIImage *glyph = [controller configuredGlyphWithName:HIDE_KEYBOARD_GLYPH];
 		if (glyph)
 			[item setTitle:item.title image:glyph];
 	} else if ([item respondsToSelector:@selector(setImageName:)]) {
@@ -169,6 +161,34 @@ static id wrapDictationTap(UIEvent *event, id tapAction) {
 	item.enabled = YES;
 }
 
+// One of these runs whenever iOS refreshes the dock, putting the mic icon back
+// each time, so turning the setting off restores the mic on its own. Only ever
+// hook one: on iOS 18+ the first calls the second, and dictationAvailable must
+// be read before we force the item on
+%group DockRefresh
+%hook UISystemKeyboardDockController
+- (void)updateDockItemsVisibility {
+	%orig;
+	showHideKeyboardItem(self);
+}
+%end
+%end
+
+// iOS 18+, where this also gets called directly
+%group DockRefreshCustomAction
+%hook UISystemKeyboardDockController
+- (void)updateDockItemsVisibilityWithCustomDictationAction:(id)action {
+	%orig;
+	showHideKeyboardItem(self);
+}
+%end
+%end
+
+// Face ID iPhones only: the mic in the bottom right corner of the dock turns
+// into a hide keyboard button. Home button iPhones have no dock, so this
+// does nothing there
+%group DictationHidesKeyboard
+%hook UISystemKeyboardDockController
 // runs before the dock stops a running dictation and calls buttonPressed:,
 // so this still sees whether dictation was running when the finger landed
 - (void)dictationItemButtonWasPressed:(id)button withEvent:(UIEvent *)event isRunningButton:(bool)isRunningButton {
@@ -226,6 +246,10 @@ static void syncPreferences() {
 
 	%init(NoKeyboardSettings);
 	%init(DictationHidesKeyboard);
+	if ([%c(UISystemKeyboardDockController) instancesRespondToSelector:@selector(updateDockItemsVisibilityWithCustomDictationAction:)])
+		%init(DockRefreshCustomAction);
+	else
+		%init(DockRefresh);
 	// without that dock method there's nothing to tell us dictation is running
 	if (![%c(UISystemKeyboardDockController) instancesRespondToSelector:@selector(dictationItemButtonWasPressed:withEvent:isRunningButton:)])
 		dictationTapHidesKeyboard = YES;

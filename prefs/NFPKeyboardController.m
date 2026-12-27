@@ -4,6 +4,10 @@
 #import "../Utils.h"
 #include <objc/runtime.h>
 
+@interface UIKBTree (Dynamic)
+- (void)updateFlickKeycapOnKeysWithLayoutInfo:(id)layoutInfo; // iOS 27
+@end
+
 @implementation NFPKeyboardController
 
 - (NSArray *)specifiers {
@@ -15,8 +19,15 @@
 
 		self.title = layoutName;
 
-		NSString *kbName = [NSString stringWithFormat:@"iPhone-Portrait-%@", layoutName];
-		_keyboard = [[objc_getClass("TUIKeyboardLayoutFactory") sharedKeyboardFactory] keyboardWithName:kbName inCache:nil];
+		TUIKeyboardLayoutFactory *factory = [objc_getClass("TUIKeyboardLayoutFactory") sharedKeyboardFactory];
+		_keyboard = nil;
+		// iOS 27 types on these. The old ones still exist, but loading one garbles
+		// the names in every Dynamic keyboard loaded after it, so they come second
+		if ([objc_getClass("UIKBTree") instancesRespondToSelector:@selector(updateFlickKeycapOnKeysWithLayoutInfo:)])
+			_keyboard = [factory keyboardWithName:[NSString stringWithFormat:@"Dynamic-%@-Small", layoutName] inCache:nil];
+		BOOL isDynamic = _keyboard != nil;
+		if (!isDynamic)
+			_keyboard = [factory keyboardWithName:[NSString stringWithFormat:@"iPhone-Portrait-%@", layoutName] inCache:nil];
 		NSLog(@"Found keyboard: %@", _keyboard);
 
 		_smallLettersKeyplane = nil;
@@ -37,7 +48,7 @@
 			else if ([keyplane.name hasSuffix:@"_Small-Letters"])
 				_smallLettersKeyplane = keyplane;
 
-			NSString *slicedKeyplaneName = [keyplane.name sliceAfterLastUnderscore];
+			NSString *slicedKeyplaneName = [keyplane.name keyplaneConfigNameForDynamic:isDynamic];
 
 			PSSpecifier *spec = [PSSpecifier
 				preferenceSpecifierNamed:[slicedKeyplaneName hyphensToSpaces]

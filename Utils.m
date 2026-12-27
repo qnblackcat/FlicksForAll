@@ -9,6 +9,18 @@
 		return self;
 }
 
+- (NSString *)keyplaneConfigNameForDynamic:(BOOL)isDynamic {
+	NSString *name = [self sliceAfterLastUnderscore];
+	if (isDynamic) {
+		// iOS 27: same pages as before, under new names
+		if ([name isEqualToString:@"First-Alternate"])
+			return @"Numbers-And-Punctuation";
+		if ([name isEqualToString:@"Second-Alternate"])
+			return @"Numbers-And-Punctuation-Alternate";
+	}
+	return name;
+}
+
 - (NSString *)hyphensToSpaces {
 	return [self stringByReplacingOccurrencesOfString:@"-" withString:@" "];
 }

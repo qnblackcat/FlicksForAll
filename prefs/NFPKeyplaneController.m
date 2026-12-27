@@ -33,6 +33,7 @@
 @end
 
 @interface UIKBTree (FlickPlus)
+- (NSArray<NSArray<UIKBTree *> *> *)nfpKeyRows;
 - (NSDictionary *)nfpGenerateKeylayoutConfigBasedOffKeylayout:(UIKBTree *)subLayout inKeyplane:(UIKBTree *)keyplane rewriteCapitalToSmall:(BOOL)capsToSmall;
 @end
 
@@ -66,7 +67,8 @@ enum {
 		_keyboard = [self.specifier propertyForKey:@"fp-keyboard"];
 		_keyplane = [self.specifier propertyForKey:@"fp-keyplane"];
 
-		NSString *slicedKeyplaneName = [_keyplane.name sliceAfterLastUnderscore];
+		_isDynamic = [_keyboard.name hasPrefix:@"Dynamic-"];
+		NSString *slicedKeyplaneName = [_keyplane.name keyplaneConfigNameForDynamic:_isDynamic];
 		self.title = [slicedKeyplaneName hyphensToSpaces];
 
 		_prefKey = [NSString stringWithFormat:@"kb-%@--%@--flicks", layoutName, slicedKeyplaneName];
@@ -97,7 +99,7 @@ enum {
 			[specs addObject:group];
 
 			for (UIKBTree *alternative in alternativeKeyplanes) {
-				NSString *name = [@"Keys from " stringByAppendingString:[[alternative.name sliceAfterLastUnderscore] hyphensToSpaces]];
+				NSString *name = [@"Keys from " stringByAppendingString:[[alternative.name keyplaneConfigNameForDynamic:_isDynamic] hyphensToSpaces]];
 				[self addTemplateSpecTo:specs named:name withEnum:scCopyFromPlane andExtra:alternative.name];
 			}
 		}
@@ -111,16 +113,24 @@ enum {
 			niceKeylayoutName = [niceKeylayoutName hyphensToSpaces];
 			niceKeylayoutName = [niceKeylayoutName stringByReplacingOccurrencesOfString:@"iPhone " withString:@""];
 			UIKBTree *keySet = [keylayout keySet];
+			NSArray<NSArray<UIKBTree *> *> *rows = [keylayout nfpKeyRows];
 
-			for (UIKBTree *list in keySet.subtrees) {
-				NSString *niceListName = [list.name sliceAfterLastUnderscore];
-				niceListName = [niceListName stringByReplacingOccurrencesOfString:@"Row" withString:@"Row "];
-				niceListName = [NSString stringWithFormat:@"%@: %@", niceKeylayoutName, niceListName];
+			for (NSUInteger i = 0; i < rows.count; i++) {
+				NSString *niceListName;
+				if (keySet != nil) {
+					UIKBTree *list = keySet.subtrees[i];
+					niceListName = [list.name sliceAfterLastUnderscore];
+					niceListName = [niceListName stringByReplacingOccurrencesOfString:@"Row" withString:@"Row "];
+					niceListName = [NSString stringWithFormat:@"%@: %@", niceKeylayoutName, niceListName];
+				} else {
+					// the iOS 27 names aren't fit for display
+					niceListName = [NSString stringWithFormat:@"Row %lu", (unsigned long)(i + 1)];
+				}
 
 				PSSpecifier *group = [PSSpecifier groupSpecifierWithName:niceListName];
 				[specs addObject:group];
 
-				for (UIKBTree *key in list.subtrees) {
+				for (UIKBTree *key in rows[i]) {
 					PSSpecifier *keySpec = [PSSpecifier
 						preferenceSpecifierNamed:[self niceLabelForKey:key]
 						target:self

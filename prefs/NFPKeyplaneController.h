@@ -7,6 +7,7 @@
 	UIKBTree *_keyboard, *_keyplane;
 	NSString *_prefKey;
 	NSMutableDictionary *_configData;
+	BOOL _isDynamic; // iOS 27 keyboard
 }
 - (void)saveKeyInfoBackFrom:(NFPKeyPropsController *)kpc;
 @end
