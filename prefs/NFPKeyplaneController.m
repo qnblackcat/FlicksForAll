@@ -1,8 +1,8 @@
 #include "NFPKeyplaneController.h"
 #import <Preferences/PSSpecifier.h>
 #import "NFPKeyPropsController.h"
-#import "../Utils.h"
-#import "../NFPPrefs.h"
+#import "../Source/Utils.h"
+#import "../Source/NFPPrefs.h"
 #include <objc/runtime.h>
 
 // not nice, but Theos is missing this >.<

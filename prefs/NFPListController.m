@@ -1,6 +1,6 @@
 #include "NFPListController.h"
 #import <Preferences/PSSpecifier.h>
-#import "../NFPPrefs.h"
+#import "../Source/NFPPrefs.h"
 
 @implementation NFPListController
 

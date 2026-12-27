@@ -1,6 +1,6 @@
 #include "NFPKeyPropsController.h"
 #import "NFPKeyplaneController.h"
-#import "../Utils.h"
+#import "../Source/Utils.h"
 #include <objc/runtime.h>
 
 @interface PSSetupController : PSViewController

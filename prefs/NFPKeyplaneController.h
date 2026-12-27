@@ -1,5 +1,5 @@
 #import <Preferences/PSListController.h>
-#import "../h/UIKBTree.h"
+#import "../Source/h/UIKBTree.h"
 @class NFPKeyPropsController;
 
 @interface NFPKeyplaneController : PSListController

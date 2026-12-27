@@ -1,6 +1,6 @@
 #import <Preferences/PSListController.h>
 #import <Preferences/PSSpecifier.h>
-#import "../h/UIKBTree.h"
+#import "../Source/h/UIKBTree.h"
 
 @interface PSTextFieldSpecifier : PSSpecifier
 @property (nonatomic, retain) NSString *placeholder;

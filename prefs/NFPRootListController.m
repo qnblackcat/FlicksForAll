@@ -2,10 +2,10 @@
 #import "NFPKeyboardController.h"
 #import <Preferences/PSSpecifier.h>
 #import <Preferences/PSTableCell.h>
-#import "../h/UIKeyboardInputMode.h"
-#import "../h/UIKeyboardInputModeController.h"
-#import "../h/UIKeyboardCache.h"
-#import "../NFPPrefs.h"
+#import "../Source/h/UIKeyboardInputMode.h"
+#import "../Source/h/UIKeyboardInputModeController.h"
+#import "../Source/h/UIKeyboardCache.h"
+#import "../Source/NFPPrefs.h"
 #include <objc/runtime.h>
 
 @implementation NFPRootListController

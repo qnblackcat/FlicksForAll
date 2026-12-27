@@ -1,7 +1,7 @@
 #import "NFPListController.h"
-#import "../h/UIKeyboardInputMode.h"
-#import "../h/UIKBTree.h"
-#import "../h/TUIKeyboardLayoutFactory.h"
+#import "../Source/h/UIKeyboardInputMode.h"
+#import "../Source/h/UIKBTree.h"
+#import "../Source/h/TUIKeyboardLayoutFactory.h"
 
 @interface NFPKeyboardController : NFPListController
 {
