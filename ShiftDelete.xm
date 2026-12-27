@@ -29,6 +29,11 @@
 @property (nonatomic, retain) TIDocumentState *documentState;
 @end
 
+// iOS 18 moved most of UIKeyboardImpl's input handling in here
+@interface _UIKeyboardStateManager : NSObject
+- (void)updateForChangedSelectionWithExecutionContext:(UIKeyboardTaskExecutionContext *)context;
+@end
+
 @interface UIKeyboardImpl : UIView
 + (instancetype)sharedInstance;
 @property (nonatomic, readonly) TIKeyboardState *keyboardState;
@@ -36,6 +41,8 @@
 - (BOOL)isShiftLocked;
 - (BOOL)callLayoutIsShiftKeyBeingHeld;
 - (void)stopAutoDelete;
+- (_UIKeyboardStateManager *)keyboardStateManager;
+- (void)updateForChangedSelectionWithExecutionContext:(UIKeyboardTaskExecutionContext *)context;
 @end
 
 @interface UIKeyboardLayoutStar : UIView
@@ -97,14 +104,33 @@ static BOOL SDIsWebContent(id responder) {
 	return cls && [responder isKindOfClass:cls];
 }
 
-// keep the keyboard's document state (autocorrect / predictions) in sync
-// after removing text ourselves
-static void SDSyncDocumentState(NSString *deletedText) {
-	if (deletedText.length == 0) return;
-	TIKeyboardState *state = SDImpl().keyboardState;
-	TIDocumentState *documentState = state.documentState;
-	if (documentState)
-		state.documentState = [documentState documentStateAfterReplacingText:deletedText withText:@""];
+// Call after removing text ourselves; finishes the keyboard task in every case.
+// kbd still has the deleted word as its current input, so Telex would compose
+// the next letters onto it ("ddi" stays "ddi"). Do what UIKit does when the caret
+// moves: clear the input, re-read the document, sync kbd. The context is only
+// returned once that's done, so the next key can't overtake it.
+static void SDFinishDelete(NSString *deletedText, UIKeyboardTaskExecutionContext *context) {
+	UIKeyboardImpl *impl = SDImpl();
+	if (deletedText.length > 0) {
+		SEL resync = @selector(updateForChangedSelectionWithExecutionContext:);
+		if ([impl respondsToSelector:resync]) {
+			[impl updateForChangedSelectionWithExecutionContext:context];
+			return;
+		}
+		if ([impl respondsToSelector:@selector(keyboardStateManager)]) {
+			_UIKeyboardStateManager *manager = [impl keyboardStateManager];
+			if ([manager respondsToSelector:resync]) {
+				[manager updateForChangedSelectionWithExecutionContext:context];
+				return;
+			}
+		}
+		// no resync available: at least patch the document state
+		TIKeyboardState *state = impl.keyboardState;
+		TIDocumentState *documentState = state.documentState;
+		if (documentState)
+			state.documentState = [documentState documentStateAfterReplacingText:deletedText withText:@""];
+	}
+	[context returnExecutionToParent];
 }
 
 static UITextRange *SDWordBeforeCaret(id<UITextInput> input) {
@@ -133,24 +159,26 @@ static UITextRange *SDWordBeforeCaret(id<UITextInput> input) {
 	return range;
 }
 
-static void SDDeleteBackwardWord(void) {
+// returns the text it removed, nil if there was nothing to remove
+static NSString *SDDeleteBackwardWord(void) {
 	id responder = [SDImpl() delegateAsResponder];
 	if (SDIsWebContent(responder)) {
 		// select with WebKit, then delete the selection
 		WKContentView *view = responder;
 		[view selectWordBackward];
-		SDSyncDocumentState([view selectedText]);
+		NSString *selected = [view selectedText];
 		[view deleteBackward];
-		return;
+		// WebKit may not have reported the selection yet; resync anyway
+		return selected.length > 0 ? selected : @" ";
 	}
 
 	id<UITextInput> input = responder;
 	UITextRange *range = SDWordBeforeCaret(input);
 	if (!range || range.isEmpty)
-		return;
+		return nil;
 	NSString *text = [input textInRange:range];
 	[input replaceRange:range withText:@""];
-	SDSyncDocumentState(text);
+	return text;
 }
 
 static void SDCancelSwipeSelection(void) {
@@ -231,7 +259,7 @@ static void SDCancelSwipeSelection(void) {
 	SDSetMode(YES, nil, SDModeNone);
 }
 
-- (void)handleKeyboardInput:(TIKeyboardInput *)input executionContext:(id)context {
+- (void)handleKeyboardInput:(TIKeyboardInput *)input executionContext:(UIKeyboardTaskExecutionContext *)context {
 	if (sdHidden || ![input isBackspace]) {
 		%orig;
 		return;
@@ -253,10 +281,10 @@ static void SDCancelSwipeSelection(void) {
 		%orig;
 		return;
 	}
-	SDDeleteBackwardWord();
+	NSString *deletedText = SDDeleteBackwardWord();
 	// drop the backspace instead of passing a nil-string input to %orig: kbd
 	// records it in the typing session and aborts when the session ends
-	[context returnExecutionToParent];
+	SDFinishDelete(deletedText, context);
 	[self stopAutoDelete];
 }
 %end
