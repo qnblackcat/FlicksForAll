@@ -201,7 +201,7 @@
 	id preset = data ? [NSPropertyListSerialization propertyListWithData:data options:NSPropertyListImmutable format:NULL error:NULL] : nil;
 	NSDictionary *values = [preset isKindOfClass:[NSDictionary class]] ? preset[@"preferences"] : nil;
 	if (preset[@"FlicksForAllPreset"] == nil || ![values isKindOfClass:[NSDictionary class]]) {
-		[self showAlertWithTitle:@"Import Failed" message:@"This file isn't a FlicksForAll preset."];
+		[self showAlertWithTitle:@"Import Failed" message:@"This file isn't a FlicksForAll preset"];
 		return;
 	}
 

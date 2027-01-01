@@ -95,7 +95,7 @@ enum {
 		NSArray *alternativeKeyplanes = [self selectAlternativeKeyplanesFrom:_keyboard ignoringPlane:_keyplane];
 		if (alternativeKeyplanes.count > 0) {
 			PSSpecifier *group = [PSSpecifier groupSpecifierWithName:@"Templates"];
-			[group setProperty:@"Sets up shortcuts so that flicking a key will give you the corresponding key on the other page, like the default iPad keyboard. A good default starting point." forKey:@"footerText"];
+			[group setProperty:@"Sets up shortcuts so that flicking a key will give you the corresponding key on the other page, like the default iPad keyboard. A good default starting point" forKey:@"footerText"];
 			[specs addObject:group];
 
 			for (UIKBTree *alternative in alternativeKeyplanes) {
@@ -180,9 +180,9 @@ enum {
 		edit:Nil];
 	spec.confirmationAction = @selector(processTemplate:);
 	if (shortcut == scClearAll)
-		spec.prompt = @"All the existing shortcuts on this page will be removed.";
+		spec.prompt = @"All the existing shortcuts on this page will be removed";
 	else
-		spec.prompt = @"All the existing shortcuts on this page will be removed and replaced with new ones.";
+		spec.prompt = @"All the existing shortcuts on this page will be removed and replaced with new ones";
 	spec.title = @"Continue";
 	spec.okButton = @"Continue"; // the fuck does this do...?
 	spec.cancelButton = @"Cancel";

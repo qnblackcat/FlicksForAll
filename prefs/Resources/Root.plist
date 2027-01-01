@@ -108,7 +108,7 @@
         {
             cell = PSGroupCell;
             label = "Settings";
-            footerText = "Export saves all of your settings, custom flick symbols included, to a file you can back up or share. Import replaces your current settings with one of those files. Reset Settings clears everything, so use it only in case of emergency";
+            footerText = "Export saves all of your settings, custom flick symbols included, to a file you can back up or share";
         },
         {
             cell = "PSButtonCell";

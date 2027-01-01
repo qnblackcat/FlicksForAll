@@ -37,7 +37,7 @@
 
 		// Build Keyplanes
 		PSSpecifier *group = [PSSpecifier groupSpecifierWithName:@"Keyplanes"];
-		[group setProperty:@"Each of these is a separate 'page' on the keyboard." forKey:@"footerText"];
+		[group setProperty:@"Each of these is a separate 'page' on the keyboard" forKey:@"footerText"];
 		[specs addObject:group];
 
 		for (UIKBTree *keyplane in _keyboard.subtrees) {
@@ -73,7 +73,7 @@
 
 		if (_capitalLettersKeyplane && _smallLettersKeyplane) {
 			PSSpecifier *group = [PSSpecifier groupSpecifierWithName:@"Options"];
-			[group setProperty:@"Use different shortcuts on the Small Letters and Capital Letters keyboards." forKey:@"footerText"];
+			[group setProperty:@"Use different shortcuts on the Small Letters and Capital Letters keyboards" forKey:@"footerText"];
 
 			_separateSpecifier = [PSSpecifier
 				preferenceSpecifierNamed:@"Separate Small/Capital Letters"

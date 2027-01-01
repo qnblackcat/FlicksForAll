@@ -93,7 +93,7 @@
 
 		// populate the mode-specific specifiers
 		group = [PSSpecifier groupSpecifierWithName:@"Text"];
-		[group setProperty:@"This text will be typed when you swipe down on this key." forKey:@"footerText"];
+		[group setProperty:@"This text will be typed when you swipe down on this key" forKey:@"footerText"];
 		_representedStringSpec = [PSTextFieldSpecifier
 			preferenceSpecifierNamed:@"Text to Insert"
 			target:self
@@ -110,7 +110,7 @@
 		_textSpecifierArray = @[group, _representedStringSpec, _displayStringSpec];
 
 		group = [PSSpecifier groupSpecifierWithName:@"Top Left Corner"];
-		[group setProperty:@"This text will be typed when you swipe down and to the right on this key." forKey:@"footerText"];
+		[group setProperty:@"This text will be typed when you swipe down and to the right on this key" forKey:@"footerText"];
 		_leftRepresentedStringSpec = [PSTextFieldSpecifier
 			preferenceSpecifierNamed:@"Text to Insert"
 			target:self
@@ -126,7 +126,7 @@
 		_leftDisplayStringSpec.placeholder = @"(optional)";
 
 		PSSpecifier *group2 = [PSSpecifier groupSpecifierWithName:@"Top Right Corner"];
-		[group2 setProperty:@"This text will be typed when you swipe down and to the left on this key." forKey:@"footerText"];
+		[group2 setProperty:@"This text will be typed when you swipe down and to the left on this key" forKey:@"footerText"];
 		_rightRepresentedStringSpec = [PSTextFieldSpecifier
 			preferenceSpecifierNamed:@"Text to Insert"
 			target:self
