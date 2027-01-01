@@ -19,6 +19,28 @@
 		[NFPPrefs replaceAll:old];
 }
 
+// tapping anywhere else hides the Arbitrary Text Field's keyboard
+- (void)viewDidLoad {
+	[super viewDidLoad];
+
+	UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(hideKeyboard)];
+	tap.cancelsTouchesInView = NO; // switches, links etc. still get the tap
+	tap.delegate = self;
+	[self.view addGestureRecognizer:tap];
+}
+
+- (void)hideKeyboard {
+	[self.view endEditing:YES];
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch {
+	for (UIView *view = touch.view; view != nil; view = view.superview) {
+		if ([view isKindOfClass:[UITextField class]])
+			return NO;
+	}
+	return YES;
+}
+
 - (NSArray *)specifiers {
 	if (!_specifiers) {
 		[NFPRootListController migrateOldPreferences];

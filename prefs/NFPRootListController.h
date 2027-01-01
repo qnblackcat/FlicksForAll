@@ -1,5 +1,5 @@
 #import "NFPListController.h"
 
-@interface NFPRootListController : NFPListController <UIDocumentPickerDelegate>
+@interface NFPRootListController : NFPListController <UIDocumentPickerDelegate, UIGestureRecognizerDelegate>
 
 @end
