@@ -1,0 +1,74 @@
+{
+    items = (
+        {
+            cell = PSGroupCell;
+            label = "Paste";
+            footerText = "• Hide Paste Permission Alert: skips the \"Allow Paste\" prompt (iOS 16+).\n• Hide \"Pasted from\" Banner: removes the 'X pasted from Y' notice after pasting.";
+        },
+        {
+            cell = "PSSwitchCell";
+            label = "Hide Paste Permission Alert";
+            symbol = "doc.on.clipboard";
+            default = 0;
+            defaults = "org.wuffs.flickplus";
+            key = "noPasteAlerts";
+            PostNotification = "org.wuffs.flickplus/ReloadPrefs";
+        },
+        {
+            cell = "PSSwitchCell";
+            label = "Hide \"Pasted from\" Banner";
+            symbol = "bell.slash";
+            default = 0;
+            defaults = "org.wuffs.flickplus";
+            key = "noPastedFrom";
+            PostNotification = "org.wuffs.flickplus/ReloadPrefs";
+        },
+        {
+            cell = PSGroupCell;
+            label = "Keyboard";
+            footerText = "• Hide Keyboard Settings: removes Keyboard Settings, Dictation Settings and the one-handed keyboard buttons from the Globe key menu.\n• Replace Dictation with Hide Keyboard: hold the Hide Keyboard button to dictate (Face ID iPhones only).";
+        },
+        {
+            cell = "PSSwitchCell";
+            label = "Hide Keyboard Settings in Globe Key Menu";
+            symbol = "gear";
+            default = 0;
+            defaults = "org.wuffs.flickplus";
+            key = "noKeyboardSettings";
+            PostNotification = "org.wuffs.flickplus/ReloadPrefs";
+        },
+        {
+            cell = "PSSwitchCell";
+            label = "Replace Dictation with Hide Keyboard";
+            symbol = "mic.slash";
+            default = 0;
+            defaults = "org.wuffs.flickplus";
+            key = "dictationHidesKeyboard";
+            PostNotification = "org.wuffs.flickplus/ReloadPrefs";
+        },
+        {
+            cell = PSGroupCell;
+            label = "Shift Delete";
+            footerText = "• Shift Hold + Delete: hold Shift and tap Delete to remove the word before the caret. The Delete key turns red.\n• Shift Lock (Caps Lock) + Delete: with Caps Lock on, Delete removes a whole word each tap. The Delete key turns orange.";
+        },
+        {
+            cell = "PSSwitchCell";
+            label = "Shift Hold + Delete";
+            symbol = "shift";
+            default = 0;
+            defaults = "org.wuffs.flickplus";
+            key = "shiftDeleteShiftHold";
+            PostNotification = "org.wuffs.flickplus/ReloadPrefs";
+        },
+        {
+            cell = "PSSwitchCell";
+            label = "Shift Lock + Delete";
+            symbol = "capslock";
+            default = 0;
+            defaults = "org.wuffs.flickplus";
+            key = "shiftDeleteShiftLock";
+            PostNotification = "org.wuffs.flickplus/ReloadPrefs";
+        }
+    );
+    title = Extras;
+}

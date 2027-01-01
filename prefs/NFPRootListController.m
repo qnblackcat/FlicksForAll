@@ -1,5 +1,6 @@
 #include "NFPRootListController.h"
 #import "NFPKeyboardController.h"
+#import "NFPCells.h"
 #import <Preferences/PSSpecifier.h>
 #import <Preferences/PSTableCell.h>
 #import "../Source/h/UIKeyboardInputMode.h"
@@ -19,14 +20,51 @@
 		[NFPPrefs replaceAll:old];
 }
 
-// tapping anywhere else hides the Arbitrary Text Field's keyboard
+// tapping anywhere else, or scrolling, hides the Arbitrary Text Field's keyboard
 - (void)viewDidLoad {
 	[super viewDidLoad];
+	[self addBanner];
+	self.table.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
 
 	UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(hideKeyboard)];
 	tap.cancelsTouchesInView = NO; // switches, links etc. still get the tap
 	tap.delegate = self;
 	[self.view addGestureRecognizer:tap];
+}
+
+// the tweak's icon, name and description above the first group, in place of
+// the navigation bar title
+- (void)addBanner {
+	self.navigationItem.titleView = [UIView new];
+
+	CGFloat width = self.view.bounds.size.width;
+	UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width, 196)];
+
+	UIImage *image = [UIImage imageNamed:@"banner" inBundle:[NSBundle bundleForClass:self.class] compatibleWithTraitCollection:nil];
+	UIImageView *logo = [[UIImageView alloc] initWithImage:image];
+	logo.frame = CGRectMake((width - 112) / 2, 8, 112, 112);
+	logo.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
+	[header addSubview:logo];
+
+	UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(0, 126, width, 38)];
+	title.text = @"FlicksForAll";
+	title.font = [UIFont systemFontOfSize:30 weight:UIFontWeightBold];
+	title.textAlignment = NSTextAlignmentCenter;
+	title.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+	[header addSubview:title];
+
+	UILabel *subtitle = [[UILabel alloc] initWithFrame:CGRectMake(0, 166, width, 20)];
+	subtitle.text = @"iPad-like key flicks on iPhone";
+	subtitle.font = [UIFont systemFontOfSize:13];
+	if (@available(iOS 13.0, *))
+		subtitle.textColor = UIColor.secondaryLabelColor;
+	else
+		subtitle.textColor = UIColor.grayColor;
+	subtitle.textAlignment = NSTextAlignmentCenter;
+	subtitle.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+	[header addSubview:subtitle];
+
+	self.table.tableHeaderView = header;
 }
 
 - (void)hideKeyboard {
@@ -69,40 +107,41 @@
 				edit:Nil];
 			[spec setProperty:@YES forKey:@"enabled"];
 			[spec setProperty:layout forKey:@"fp-keyboard-layout"];
+			[spec setProperty:@"globe" forKey:@"symbol"];
 			[specs insertObject:spec atIndex:listIndex++];
 		}
 
-		_specifiers = specs;
+		for (PSSpecifier *spec in specs)
+			NFPAddRowIcon(spec);
 
-		// dim the strength picker if haptics start off
-		PSSpecifier *hapticSwitch = [self specifierForKey:@"hapticFeedback"];
-		id hapticOn = hapticSwitch ? [self readPreferenceValue:hapticSwitch] : nil;
-		[self setHapticStrengthEnabled:(hapticOn == nil || [hapticOn boolValue]) reload:NO];
+		_specifiers = specs;
 	}
 
 	return _specifiers;
 }
 
-- (PSSpecifier *)specifierForKey:(NSString *)key {
-	for (PSSpecifier *specifier in _specifiers) {
-		if ([specifier.properties[@"key"] isEqualToString:key])
-			return specifier;
-	}
-	return nil;
-}
+// "Feedback on Slide" is one menu over two settings: whether there's feedback,
+// and how strong it is
+- (id)readPreferenceValue:(PSSpecifier *)specifier {
+	if (![specifier.identifier isEqualToString:@"haptic"])
+		return [super readPreferenceValue:specifier];
 
-- (void)setHapticStrengthEnabled:(BOOL)enabled reload:(BOOL)reload {
-	PSSpecifier *strength = [self specifierForID:@"hapticStrength"];
-	[strength setProperty:@(enabled) forKey:@"enabled"];
-	if (reload)
-		[self reloadSpecifier:strength animated:YES];
+	NSDictionary *prefs = [NFPPrefs load];
+	if (prefs[@"hapticFeedback"] != nil && ![prefs[@"hapticFeedback"] boolValue])
+		return @"off";
+	return prefs[@"hapticStrength"] ?: [specifier propertyForKey:@"default"];
 }
 
 - (void)setPreferenceValue:(id)value specifier:(PSSpecifier *)specifier {
-	[super setPreferenceValue:value specifier:specifier];
+	if (![specifier.identifier isEqualToString:@"haptic"]) {
+		[super setPreferenceValue:value specifier:specifier];
+		return;
+	}
 
-	if ([specifier.properties[@"key"] isEqualToString:@"hapticFeedback"])
-		[self setHapticStrengthEnabled:[value boolValue] reload:YES];
+	BOOL on = ![value isEqual:@"off"];
+	if (on)
+		[NFPPrefs setObject:value forKey:@"hapticStrength"];
+	[NFPPrefs setObject:@(on) forKey:@"hapticFeedback"];
 }
 
 
@@ -112,9 +151,26 @@
 	[self presentViewController:alert animated:YES completion:nil];
 }
 
+- (void)backupTapped:(PSSpecifier *)specifier {
+	UIAlertController *sheet = [UIAlertController alertControllerWithTitle:nil message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+	[sheet addAction:[UIAlertAction actionWithTitle:@"Export" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+		[self exportPreset];
+	}]];
+	[sheet addAction:[UIAlertAction actionWithTitle:@"Import" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+		[self importPreset];
+	}]];
+	[sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+
+	// iPad shows it as a popover pointing at the row
+	UIView *source = [specifier propertyForKey:@"cellObject"] ?: self.view;
+	sheet.popoverPresentationController.sourceView = source;
+	sheet.popoverPresentationController.sourceRect = source.bounds;
+	[self presentViewController:sheet animated:YES completion:nil];
+}
+
 // presets are a plist wrapping every stored preference, custom flick
 // symbols included, plus a marker so we don't import random plists
-- (void)exportPresetTapped:(PSSpecifier *)specifier {
+- (void)exportPreset {
 	NSDictionary *preset = @{
 		@"FlicksForAllPreset": @1,
 		@"preferences": [NFPPrefs load]
@@ -134,7 +190,7 @@
 	[self presentViewController:share animated:YES completion:nil];
 }
 
-- (void)importPresetTapped:(PSSpecifier *)specifier {
+- (void)importPreset {
 	UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[@"com.apple.property-list"] inMode:UIDocumentPickerModeImport];
 	picker.delegate = self;
 	[self presentViewController:picker animated:YES completion:nil];
@@ -173,6 +229,25 @@
 
 - (NSString *)tweakVersion:(PSSpecifier *)specifier {
 	return @FFA_VERSION;
+}
+
+- (void)donateTapped:(PSSpecifier *)specifier {
+	UIAlertController *sheet = [UIAlertController alertControllerWithTitle:nil message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+	for (NSArray *way in @[
+		@[@"PayPal.me", @"https://paypal.me/trashcurl"],
+		@[@"Ko-fi", @"https://ko-fi.com/ninji_"],
+		@[@"Monzo (UK only)", @"https://monzo.me/ninji"]
+	]) {
+		[sheet addAction:[UIAlertAction actionWithTitle:way[0] style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+			[[UIApplication sharedApplication] openURL:[NSURL URLWithString:way[1]]];
+		}]];
+	}
+	[sheet addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+
+	UIView *source = [specifier propertyForKey:@"cellObject"] ?: self.view;
+	sheet.popoverPresentationController.sourceView = source;
+	sheet.popoverPresentationController.sourceRect = source.bounds;
+	[self presentViewController:sheet animated:YES completion:nil];
 }
 
 - (void)openURL:(PSSpecifier *)specifier {
